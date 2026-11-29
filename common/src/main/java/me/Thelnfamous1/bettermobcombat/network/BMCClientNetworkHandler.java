@@ -1,6 +1,7 @@
 package me.Thelnfamous1.bettermobcombat.network;
 
 import me.Thelnfamous1.bettermobcombat.BetterMobCombat;
+import me.Thelnfamous1.bettermobcombat.client.MobTrailParticles;
 import me.Thelnfamous1.bettermobcombat.config.BMCServerConfig;
 import net.bettercombat.client.BetterCombatClientMod;
 import net.bettercombat.client.animation.PlayerAttackAnimatable;
@@ -16,13 +17,14 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 
 public class BMCClientNetworkHandler {
-    static void handleAttackAnimation(int mobId, String animationName, float length, AnimatedHand animatedHand, float upswing) {
+    static void handleAttackAnimation(int mobId, String animationName, float length, AnimatedHand animatedHand, float upswing, float weaponRange, int upswingTicks) {
         Entity entity = Minecraft.getInstance().level.getEntity(mobId);
         if (entity instanceof LivingEntity) {
             if (animationName.equals(Packets.AttackAnimation.StopSymbol)) {
                 ((PlayerAttackAnimatable)entity).stopAttackAnimation(length);
             } else {
                 ((PlayerAttackAnimatable)entity).playAttackAnimation(animationName, animatedHand, length, upswing);
+                MobTrailParticles.onAttackAnimation((LivingEntity) entity, animatedHand, animationName, weaponRange, upswingTicks);
             }
         }
     }

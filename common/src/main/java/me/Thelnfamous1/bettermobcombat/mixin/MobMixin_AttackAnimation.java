@@ -14,9 +14,12 @@ import dev.kosmx.playerAnim.impl.IAnimatedPlayer;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
 import me.Thelnfamous1.bettermobcombat.BetterMobCombatClient;
 import me.Thelnfamous1.bettermobcombat.api.MobAttackAnimation;
+import me.Thelnfamous1.bettermobcombat.client.MobTrailParticles;
 import me.Thelnfamous1.bettermobcombat.logic.MobAttackHelper;
 import me.Thelnfamous1.bettermobcombat.platform.Services;
 import net.bettercombat.api.WeaponAttributes;
+import net.bettercombat.api.fx.ParticlePlacement;
+import net.bettercombat.api.fx.TrailAppearance;
 import net.bettercombat.client.animation.*;
 import net.bettercombat.client.animation.modifier.HarshAdjustmentModifier;
 import net.bettercombat.client.animation.modifier.TransmissionSpeedModifier;
@@ -31,6 +34,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -55,6 +59,11 @@ public abstract class MobMixin_AttackAnimation extends LivingEntity implements P
     private final PoseSubStack bettermobcombat$offHandBodyPose = new PoseSubStack(null, true, false);
     @Unique
     private final PoseSubStack bettermobcombat$offHandItemPose = new PoseSubStack(null, false, true);
+    @Unique
+    @Nullable
+    private Runnable bettermobcombat$scheduledTrail;
+    @Unique
+    private int bettermobcombat$scheduledTrailTick;
     protected MobMixin_AttackAnimation(EntityType<? extends Mob> $$0, Level $$1) {
         super($$0, $$1);
     }
@@ -154,6 +163,11 @@ public abstract class MobMixin_AttackAnimation extends LivingEntity implements P
         if(!this.level().isClientSide){
             return;
         }
+        if (this.bettermobcombat$scheduledTrail != null && this.tickCount >= this.bettermobcombat$scheduledTrailTick) {
+            Runnable trail = this.bettermobcombat$scheduledTrail;
+            this.bettermobcombat$scheduledTrail = null;
+            trail.run();
+        }
         boolean isLeftHanded = this.isLeftHanded();
         boolean hasActiveAttackAnimation = this.bettermobcombat$hasActiveAttackAnimation();
         ItemStack mainHandStack = this.getMainHandItem();
@@ -230,6 +244,7 @@ public abstract class MobMixin_AttackAnimation extends LivingEntity implements P
         if(!this.level().isClientSide){
             return;
         }
+        this.bettermobcombat$scheduledTrail = null;
         try {
             KeyframeAnimation animation = (KeyframeAnimation) PlayerAnimationRegistry.getAnimations().get(ResourceLocation.parse(name));
             KeyframeAnimation.AnimationBuilder copy = animation.mutableCopy();
@@ -255,6 +270,15 @@ public abstract class MobMixin_AttackAnimation extends LivingEntity implements P
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    @Override
+    public void playAttackParticles(boolean isOffHand, float weaponRange, int upswingTicks, List<ParticlePlacement> particles, TrailAppearance appearance) {
+        if (!this.level().isClientSide) {
+            return;
+        }
+        this.bettermobcombat$scheduledTrailTick = this.tickCount + upswingTicks;
+        this.bettermobcombat$scheduledTrail = () -> MobTrailParticles.spawn(this, isOffHand, weaponRange, particles, appearance);
     }
 
     @Unique
@@ -300,6 +324,7 @@ public abstract class MobMixin_AttackAnimation extends LivingEntity implements P
         if(!this.level().isClientSide){
             return;
         }
+        this.bettermobcombat$scheduledTrail = null;
         IAnimation currentAnimation = this.bettermobcombat$attackAnimation.base.getAnimation();
         if (currentAnimation != null && currentAnimation instanceof KeyframeAnimationPlayer) {
             int fadeOut = Math.round(length);

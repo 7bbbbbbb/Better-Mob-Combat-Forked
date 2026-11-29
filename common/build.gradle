@@ -21,6 +21,8 @@ dependencies {
     // Better Mob Combat Dependencies
     /*implementation("maven.modrinth:better-combat:${project.better_combat_version}-fabric")*/
     implementation("maven.modrinth:better-combat:${project.better_combat_version}-neoforge")
+    compileOnly("maven.modrinth:tiny-config:${project.tiny_config_version}-neoforge")
+    compileOnly("maven.modrinth:better-combat-particle:ei0rju1s")
 
     implementation group: 'com.google.code.findbugs', name: 'jsr305', version: '3.0.1'
     /*implementation("maven.modrinth:better-combat:${project.better_combat_version}-forge")*/
@@ -30,6 +32,8 @@ dependencies {
     implementation("dev.kosmx.player-anim:player-animation-lib-forge:${project.player_anim_version}")
 
     compileOnly "software.bernie.geckolib:geckolib-common-${minecraft_version}:${geckolib_version}"
+
+    compileOnly("lib:mobplayeranimator-common:${project.mob_player_anim_version}")
 
     // Mod Compatibility
 //    compileOnly("maven.modrinth:entity-model-features:${project.emf_version}-neoforge-1.21")

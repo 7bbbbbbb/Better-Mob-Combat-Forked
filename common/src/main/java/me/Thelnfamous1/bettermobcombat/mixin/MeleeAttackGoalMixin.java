@@ -7,12 +7,8 @@ import me.Thelnfamous1.bettermobcombat.api.MobAttackWindup;
 import me.Thelnfamous1.bettermobcombat.logic.MobCombatHelper;
 import net.bettercombat.api.AttackHand;
 import net.bettercombat.api.EntityPlayer_BetterCombat;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import org.spongepowered.asm.mixin.Final;
@@ -30,54 +26,13 @@ public abstract class MeleeAttackGoalMixin extends Goal {
     @Shadow @Final protected PathfinderMob mob;
     @Shadow private int ticksUntilNextAttack;
 
-    // Proximity Slowdown
-    @Unique
-    private static final ResourceLocation bettermobcombat$PROXIMITY_SLOWDOWN_ID =
-            ResourceLocation.fromNamespaceAndPath("bettermobcombat", "close_range_speed_cap");
-    @Unique
-    private static final double bettermobcombat$CLOSE_SPEED = 0.23D;
-    @Inject(method = "tick", at = @At("HEAD"))
-    private void pre_tick(CallbackInfo ci) {
-        LivingEntity target = this.mob.getTarget();
-        AttributeInstance speedAttr = this.mob.getAttribute(Attributes.MOVEMENT_SPEED);
-
-        if (speedAttr != null) {
-            boolean isWindup = ((MobAttackWindup) this.mob).bettermobcombat$hasDelayedUpswing();
-            boolean isWithin3Blocks = target != null && this.mob.distanceToSqr(target) <= 16.0D;
-
-            if (isWindup && isWithin3Blocks) {
-                speedAttr.removeModifier(bettermobcombat$PROXIMITY_SLOWDOWN_ID);
-                double currentSpeed = speedAttr.getValue();
-                if (currentSpeed > bettermobcombat$CLOSE_SPEED) {
-                    double reductionNeeded = bettermobcombat$CLOSE_SPEED - currentSpeed;
-                    speedAttr.addTransientModifier(new AttributeModifier(
-                            bettermobcombat$PROXIMITY_SLOWDOWN_ID,
-                            reductionNeeded,
-                            AttributeModifier.Operation.ADD_VALUE
-                    ));
-                }
-            } else {
-                speedAttr.removeModifier(bettermobcombat$PROXIMITY_SLOWDOWN_ID);
-            }
-        }
-    }
-    @Inject(method = "stop", at = @At("HEAD"))
-    private void pre_stop(CallbackInfo ci) {
-        AttributeInstance speedAttr = this.mob.getAttribute(Attributes.MOVEMENT_SPEED);
-        if (speedAttr != null) {
-            speedAttr.removeModifier(bettermobcombat$PROXIMITY_SLOWDOWN_ID);
-        }
-    }
-
-
     @Inject(method = "canUse", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/PathfinderMob;isWithinMeleeAttackRange(Lnet/minecraft/world/entity/LivingEntity;)Z"), cancellable = true)
     private void pre_getAttackReachSqr_canUse(CallbackInfoReturnable<Boolean> cir){
         LivingEntity target = this.mob.getTarget();
         if (target == null) return;
 
         //  If the target is physically overlapping/touching the mob, it is ALWAYS in range to start the goal
-        double inflation = this.mob.isPassenger() ? 0.5 : 0.25;
-        if (this.mob.getBoundingBox().inflate(inflation).intersects(target.getBoundingBox())) {
+        if (MobCombatHelper.isPointBlank(this.mob, target)) {
             cir.setReturnValue(true);
             return;
         }
@@ -119,9 +74,8 @@ public abstract class MeleeAttackGoalMixin extends Goal {
             if (currentAttack != null) {
 
                 // Combine the weapon math check with the point-blank physical collision check
-                double inflation = m.isPassenger() ? 0.5 : 0.25;
-                boolean isWithinRange = MobCombatHelper.isWithinAttackRange(m, target, currentAttack.attack())
-                        || m.getBoundingBox().inflate(inflation).intersects(target.getBoundingBox());
+                boolean isWithinRange = MobCombatHelper.isPointBlank(m, target)
+                        || MobCombatHelper.isWithinAttackRange(m, target, currentAttack.attack());
 
                 if (MobCombatHelper.isAttackReady(m) && isWithinRange) {
                     MobCombatHelper.setDelayedUpswing(m, () -> {

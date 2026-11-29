@@ -56,7 +56,8 @@ public class MobTargetFinder {
 
         boolean isSpinAttack = attack.angle() > 180.0;
         Vec3 size = WeaponHitBoxes.createHitbox(attack.hitbox(), attackRange, isSpinAttack);
-        OrientedBoundingBox obb = new OrientedBoundingBox(origin, size, mob.getXRot(), mob.getYRot());
+        float[] rotation = MobCombatHelper.getAttackRotation(mob, intendedTarget);
+        OrientedBoundingBox obb = new OrientedBoundingBox(origin, size, rotation[0], rotation[1]);
         if (!isSpinAttack) {
             obb = obb.offsetAlongAxisZ(size.z / 2.0);
         }

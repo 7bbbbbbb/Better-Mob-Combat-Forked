@@ -79,11 +79,6 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
     @Unique
     private int bettermobcombat$comboReset = 0;
     @Unique
-    private int bettermobcombat$upswingDelay;
-    @Unique
-    @Nullable
-    private Runnable bettermobcombat$delayedUpswing;
-    @Unique
     @Nullable
     private BiConsumer<Mob, Entity> bettermobcombat$customDamageApplicator;
     // Offhand weapon swap
@@ -108,7 +103,7 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
                 this.bettermobcombat$forceMainhandWeapon();
             }
 
-            this.bettermobcombat$startUpswingIfDelayed();
+            this.bettermobcombat$abortAttackIfDying();
             if (this.bettermobcombat$attackCooldown > 0) {
                 --this.bettermobcombat$attackCooldown;
             }
@@ -120,21 +115,7 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
     }
 
     @Unique
-    private void bettermobcombat$startUpswingIfDelayed() {
-        if (this.bettermobcombat$upswingDelay > 0) {
-            --this.bettermobcombat$upswingDelay;
-            if(this.bettermobcombat$upswingDelay <= 0 && this.bettermobcombat$delayedUpswing != null){
-                if(!this.isDeadOrDying()){
-                    this.bettermobcombat$delayedUpswing.run();
-                }
-                this.bettermobcombat$delayedUpswing = null;
-            }
-        }
-    }
-
-    @Unique
     private void bettermobcombat$cancelSwingIfNeeded() {
-        // Only check for a weapon swap if the mob was actually winding up an attack!
         if (!this.bettermobcombat$upswingStack.isEmpty() && !ItemStack.matches(this.getMainHandItem(), this.bettermobcombat$upswingStack)) {
             this.bettermobcombat$cancelWeaponSwing();
         }
@@ -149,6 +130,16 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
         PacketHandler.sendToTracking(S2CAttackAnimation.stop(this.getId(),downWind),this);
         this.bettermobcombat$upswingStack = ItemStack.EMPTY;
         this.bettermobcombat$setAttackCooldown(0);
+        this.bettermobcombat$upswingTicks = 0;
+        this.bettermobcombat$lastSwingDuration = 0.0F;
+    }
+
+    @Unique
+    private void bettermobcombat$abortAttackIfDying() {
+        if (this.isDeadOrDying() && this.bettermobcombat$upswingTicks > 0) {
+            this.bettermobcombat$cancelWeaponSwing();
+            this.bettermobcombat$upswingTicks = 0;
+        }
     }
 
     @Unique
@@ -223,7 +214,6 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
 
         this.bettermobcombat$updateDualWieldingSpeedBoost();
 
-        // Copy of attack strength logic in Player#tick
         ++this.attackStrengthTicker;
         ItemStack itemstack = this.getMainHandItem();
         if (!ItemStack.matches(this.bettermobcombat$lastItemInMainHand, itemstack)) {
@@ -264,6 +254,18 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
         if(BetterMobCombat.getServerConfigHelper().isBlacklistedForBetterCombat(this)){
             return;
         }
+        this.bettermobcombat$faceTargetWhileAttacking();
+        if (BetterMobCombat.getServerConfig().lock_movement_while_attacking && this.bettermobcombat$shouldLockMovement()) {
+            this.zza = 0.0F;
+            this.xxa = 0.0F;
+            if (!this.isInLiquid()) {
+                this.yya = 0.0F;
+            }
+            if (this.onGround()) {
+                this.setJumping(false);
+            }
+            return;
+        }
         double multiplier = Math.min(Math.max(BetterCombatMod.config.movement_speed_while_attacking, 0.0), 1.0);
         if (multiplier != 1.0) {
             if (!this.isPassenger() || BetterCombatMod.config.movement_speed_effected_while_mounting) {
@@ -286,6 +288,38 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
 
             }
         }
+    }
+
+    @Unique
+    private void bettermobcombat$faceTargetWhileAttacking() {
+        if (this.isPassenger() || this.isDeadOrDying() || !this.bettermobcombat$isAttackCommitted()) {
+            return;
+        }
+        LivingEntity target = MobTargetFinder.getAttackTarget((Mob) (Object) this);
+        if (target == null || !target.isAlive()) {
+            return;
+        }
+        float targetYaw = MobCombatHelper.getAttackRotation(this, target)[1];
+        float difference = Mth.wrapDegrees(targetYaw - this.getYRot());
+        if (Math.abs(difference) < 0.01F) {
+            return;
+        }
+
+        float maxTurn = 30.0F;
+        float yaw = this.getYRot() + Mth.clamp(difference, -maxTurn, maxTurn);
+        this.setYRot(yaw);
+        this.yBodyRot = yaw;
+    }
+
+    @Unique
+    private boolean bettermobcombat$shouldLockMovement() {
+        if (this.isPassenger() || this.isDeadOrDying() || this.isUsingItem()) {
+            return false;
+        }
+        if (this.bettermobcombat$isAttackCommitted()) {
+            return true;
+        }
+        return BetterMobCombat.getServerConfig().lock_movement_during_recovery && this.bettermobcombat$getSwingProgress() < 1.0F;
     }
 
     /*
@@ -489,15 +523,18 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
                 float attackCooldownTicksFloat = MobAttackHelper.getAttackCooldownTicksCapped(((Mob) (Object) this));
                 int attackCooldownTicks = Math.round(attackCooldownTicksFloat);
                 this.bettermobcombat$comboReset = Math.round(attackCooldownTicksFloat * BetterCombatMod.config.combo_reset_rate);
+                // Ticks until the swing animation reaches its hit frame
+                int hitFrameTicks = Math.max(Math.round(attackCooldownTicksFloat * upswingRate), 1);
                 // Delay actual damage
-                this.bettermobcombat$upswingTicks = Math.max(Math.round(attackCooldownTicksFloat * upswingRate), 1) + BetterMobCombat.getServerConfig().mob_attack_damage_delay;
+                this.bettermobcombat$upswingTicks = hitFrameTicks + BetterMobCombat.getServerConfig().mob_attack_damage_delay;
 
                 this.bettermobcombat$lastSwingDuration = attackCooldownTicksFloat;
                 this.bettermobcombat$setAttackCooldown(attackCooldownTicks + BetterMobCombat.getServerConfig().mob_additional_attack_cooldown);
                 String animationName = hand.attack().animation();
                 boolean isOffHand = hand.isOffHand();
                 AnimatedHand animatedHand = AnimatedHand.from(isOffHand, attributes.isTwoHanded());
-                PacketHandler.sendToTracking( new S2CAttackAnimation(getId(), animatedHand, animationName, attackCooldownTicksFloat, upswingRate),this);
+                float weaponRange = (float) MobCombatHelper.getStaticRangeForItem((Mob) (Object) this, hand.itemStack());
+                PacketHandler.sendToTracking( new S2CAttackAnimation(getId(), animatedHand, animationName, attackCooldownTicksFloat, upswingRate, weaponRange, hitFrameTicks),this);
                 BetterMobCombatEvents.ATTACK_START.invoke((handler) -> {
                     handler.onMobAttackStart(((Mob)(Object)this), hand);
                 });
@@ -584,17 +621,17 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
 
     @Override
     public void bettermobcombat$setDelayedUpswing(Runnable runnable) {
-        if(BetterMobCombat.getServerConfig().mob_begin_attack_delay > 0){
-            this.bettermobcombat$delayedUpswing = runnable;
-            this.bettermobcombat$upswingDelay = BetterMobCombat.getServerConfig().mob_begin_attack_delay;
-        } else{
-            runnable.run();
-        }
+        runnable.run();
     }
 
     @Override
     public boolean bettermobcombat$hasDelayedUpswing() {
-        return this.bettermobcombat$delayedUpswing != null;
+        return false;
+    }
+
+    @Override
+    public boolean bettermobcombat$isAttackCommitted() {
+        return this.bettermobcombat$upswingTicks > 0;
     }
 
     // PlayerAttackProperties

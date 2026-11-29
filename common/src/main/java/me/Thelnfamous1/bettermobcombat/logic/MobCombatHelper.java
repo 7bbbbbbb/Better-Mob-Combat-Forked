@@ -234,6 +234,12 @@ public class MobCombatHelper {
         return getRangeWithItem(stack, interactionRangeValue);
     }
 
+    public static double getStaticRangeForItem(Mob mob, ItemStack stack) {
+        double interactionRangeValue = mob.getAttributes().hasAttribute(Attributes.ENTITY_INTERACTION_RANGE) ?
+                mob.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE) : 3;
+        return PlayerAttackHelper.combineAttackRange(WeaponRegistry.getAttributes(stack), interactionRangeValue);
+    }
+
     public static double getRangeWithWeapon(Mob mob, double interactionRangeValue) {
         return getRangeWithItem(mob.getMainHandItem(), interactionRangeValue);
     }
@@ -269,12 +275,12 @@ public class MobCombatHelper {
         if (!MobAttackRangeExtensions.sources().isEmpty()) {
             attackRange = MobTargetFinder.applyAttackRangeModifiers(mob, attackRange);
         }
-        // scale the attack range by the config multiplier, as this method is used for starting attacks, not damage application
         attackRange *= BetterMobCombat.getServerConfig().mob_begin_attack_range_multiplier;
 
         boolean isSpinAttack = attack.angle() > 180.0;
         Vec3 size = WeaponHitBoxes.createHitbox(attack.hitbox(), attackRange, isSpinAttack);
-        OrientedBoundingBox obb = new OrientedBoundingBox(origin, size, mob.getXRot(), mob.getYRot());
+        float[] rotation = getAttackRotation(mob, target);
+        OrientedBoundingBox obb = new OrientedBoundingBox(origin, size, rotation[0], rotation[1]);
         if (!isSpinAttack) {
             obb = obb.offsetAlongAxisZ(size.z / 2.0);
         }
@@ -286,8 +292,29 @@ public class MobCombatHelper {
         return test;
     }
 
+    public static float[] getAttackRotation(LivingEntity mob, @Nullable Entity target) {
+        if (target == null || target == mob) {
+            return new float[]{mob.getXRot(), mob.getYRot()};
+        }
+        Vec3 origin = MobTargetFinder.getInitialTracingPoint(mob);
+        Vec3 aimPoint = target.getBoundingBox().getCenter();
+        double dx = aimPoint.x - origin.x;
+        double dy = aimPoint.y - origin.y;
+        double dz = aimPoint.z - origin.z;
+        double horizontalDistance = Math.sqrt(dx * dx + dz * dz);
+        // directly above or below the mob there is no horizontal direction to aim along, keep the current yaw
+        float yaw = horizontalDistance < 1.0E-4 ? mob.getYRot() : (float) (Mth.atan2(dz, dx) * 57.2957763671875) - 90.0F;
+        float pitch = (float) -(Mth.atan2(dy, horizontalDistance) * 57.2957763671875);
+        return new float[]{pitch, yaw};
+    }
+
+    public static boolean isPointBlank(Mob mob, Entity target) {
+        double inflation = mob.isPassenger() ? 0.5 : 0.25;
+        return mob.getBoundingBox().inflate(inflation).intersects(target.getBoundingBox());
+    }
+
     public static boolean isAttackReady(Mob mob) {
-        return !((MobAttackWindup) mob).bettermobcombat$hasDelayedUpswing() && ((MobAttackWindup) mob).bettermobcombat$getAttackCooldown() <= 0;
+        return ((MobAttackWindup) mob).bettermobcombat$getAttackCooldown() <= 0;
     }
 
     public static void setDelayedUpswing(Mob mob, Runnable runnable){

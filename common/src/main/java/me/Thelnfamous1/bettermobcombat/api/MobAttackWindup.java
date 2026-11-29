@@ -30,4 +30,6 @@ public interface MobAttackWindup {
     void bettermobcombat$setDelayedUpswing(Runnable runnable);
 
     boolean bettermobcombat$hasDelayedUpswing();
+
+    boolean bettermobcombat$isAttackCommitted();
 }
