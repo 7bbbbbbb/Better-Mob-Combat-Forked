@@ -18,6 +18,8 @@ public class PacketHandler {
         Services.PLATFORM.registerClientPlayPacket(S2CConfigSync.ID, S2CConfigSync.STREAM_CODEC);
         Services.PLATFORM.registerClientPlayPacket(S2CAttackSound.ID, S2CAttackSound.STREAM_CODEC);
         Services.PLATFORM.registerClientPlayPacket(S2CComboCountSync.ID, S2CComboCountSync.STREAM_CODEC);
+        Services.PLATFORM.registerClientPlayPacket(S2CSpellProcess.ID, S2CSpellProcess.STREAM_CODEC);
+        Services.PLATFORM.registerClientPlayPacket(S2CSpellAnimation.ID, S2CSpellAnimation.STREAM_CODEC);
     }
 
     public static <B extends FriendlyByteBuf, V extends Enum<V>> StreamCodec<B, V> enumStreamCodec(final Class<V> enumClass) {

@@ -30,6 +30,7 @@ public class BMCServerConfigHelper {
     public static final Codec<Map<String, TargetHelper.Relation>> MOB_RELATIONS_STRING_CODEC = Codec.unboundedMap(Codec.STRING, RELATION_CODEC);
     private final BMCServerConfig serverConfig;
     private final Set<EntityType<?>> mobBlacklist = new HashSet<>();
+    private final Set<EntityType<?>> mobSpellBlacklist = new HashSet<>();
     private final Map<EntityType<?>, Map<EntityType<?>, TargetHelper.Relation>> mobRelations = new HashMap<>();
     private final Map<EntityType<?>, TargetHelper.Relation> mobRelationsToPassives = new HashMap<>();
     private final Map<EntityType<?>, TargetHelper.Relation> mobRelationsToHostiles = new HashMap<>();
@@ -50,6 +51,21 @@ public class BMCServerConfigHelper {
                     if(log) Constants.LOG.debug("Entered {} into the mob blacklist!", id);
                 }, () -> {
                     if(log) Constants.LOG.error("Could not find mob blacklist entry {}, not a valid entity type", id);
+                });
+            }
+        }
+        // mob spell cast blacklist
+        for(String entry : serverConfig.mob_spell_cast_blacklist){
+            ResourceLocation id = ResourceLocation.tryParse(entry);
+            if(id == null){
+                if(log) Constants.LOG.error("Could not parse mob spell blacklist entry {}, not a valid namespaced id", entry);
+            } else{
+                Optional<EntityType<?>> entityType = BuiltInRegistries.ENTITY_TYPE.getOptional(id);
+                entityType.ifPresentOrElse(et -> {
+                    this.mobSpellBlacklist.add(et);
+                    if(log) Constants.LOG.debug("Entered {} into the mob spell blacklist!", id);
+                }, () -> {
+                    if(log) Constants.LOG.error("Could not find mob spell blacklist entry {}, not a valid entity type", id);
                 });
             }
         }
@@ -109,6 +125,17 @@ public class BMCServerConfigHelper {
             return !this.mobBlacklist.contains(entity.getType());
         } else {
             return this.mobBlacklist.contains(entity.getType());
+        }
+    }
+
+    public boolean isBlacklistedForSpells(Entity entity){
+        if(serverConfig.blacklist_geckolib_mobs_from_spellcasting && BMCCompatibilityFlags.isGeckolibLoaded()){
+            if(GeckolibHelper.isGeoAnimatable(entity)) return true;
+        }
+        if(serverConfig.mob_spell_blacklist_as_whitelist){
+            return !this.mobSpellBlacklist.contains(entity.getType());
+        } else {
+            return this.mobSpellBlacklist.contains(entity.getType());
         }
     }
 

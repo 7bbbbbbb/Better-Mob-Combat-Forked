@@ -14,6 +14,7 @@ import dev.kosmx.playerAnim.impl.IAnimatedPlayer;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
 import me.Thelnfamous1.bettermobcombat.BetterMobCombatClient;
 import me.Thelnfamous1.bettermobcombat.api.MobAttackAnimation;
+import me.Thelnfamous1.bettermobcombat.api.MobSpellCasting;
 import me.Thelnfamous1.bettermobcombat.client.MobTrailParticles;
 import me.Thelnfamous1.bettermobcombat.logic.MobAttackHelper;
 import me.Thelnfamous1.bettermobcombat.platform.Services;
@@ -59,6 +60,7 @@ public abstract class MobMixin_AttackAnimation extends LivingEntity implements P
     private final PoseSubStack bettermobcombat$offHandBodyPose = new PoseSubStack(null, true, false);
     @Unique
     private final PoseSubStack bettermobcombat$offHandItemPose = new PoseSubStack(null, false, true);
+    // Weapon trail particles waiting for the hit frame of the current swing animation
     @Unique
     @Nullable
     private Runnable bettermobcombat$scheduledTrail;
@@ -171,7 +173,7 @@ public abstract class MobMixin_AttackAnimation extends LivingEntity implements P
         boolean isLeftHanded = this.isLeftHanded();
         boolean hasActiveAttackAnimation = this.bettermobcombat$hasActiveAttackAnimation();
         ItemStack mainHandStack = this.getMainHandItem();
-        if (!this.swinging && !this.isSwimming() && !this.isUsingItem() && !Services.PLATFORM.isCastingSpell(this) && !CrossbowItem.isCharged(mainHandStack)) {
+        if (!this.swinging && !this.isSwimming() && !this.isUsingItem() && !Services.PLATFORM.isCastingSpell(this) && !(((Object) this) instanceof MobSpellCasting casting && casting.bettermobcombat$isCastingSpell()) && !CrossbowItem.isCharged(mainHandStack)) {
             if (hasActiveAttackAnimation) {
                 // Mobs override LivingEntity#tickHeadTurn to tick their body controller instead
                 //((LivingEntityAccessor) mob).invokeTurnHead(mob.getYHeadRot(), 0.0F);

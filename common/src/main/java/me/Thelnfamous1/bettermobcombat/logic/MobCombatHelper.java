@@ -5,6 +5,7 @@ import me.Thelnfamous1.bettermobcombat.BetterMobCombat;
 import me.Thelnfamous1.bettermobcombat.Constants;
 import me.Thelnfamous1.bettermobcombat.api.MobAttackRangeExtensions;
 import me.Thelnfamous1.bettermobcombat.api.MobAttackWindup;
+import me.Thelnfamous1.bettermobcombat.api.MobSpellCasting;
 import me.Thelnfamous1.bettermobcombat.mixin.MobAccessor;
 import me.Thelnfamous1.bettermobcombat.platform.Services;
 import net.bettercombat.BetterCombatMod;
@@ -275,6 +276,7 @@ public class MobCombatHelper {
         if (!MobAttackRangeExtensions.sources().isEmpty()) {
             attackRange = MobTargetFinder.applyAttackRangeModifiers(mob, attackRange);
         }
+        // scale the attack range by the config multiplier, as this method is used for starting attacks, not damage application
         attackRange *= BetterMobCombat.getServerConfig().mob_begin_attack_range_multiplier;
 
         boolean isSpinAttack = attack.angle() > 180.0;
@@ -314,6 +316,10 @@ public class MobCombatHelper {
     }
 
     public static boolean isAttackReady(Mob mob) {
+        // A mob that is casting a spell of its weapon (Spell Engine compatibility) does not attack
+        if (((Object) mob) instanceof MobSpellCasting casting && casting.bettermobcombat$isCastingSpell()) {
+            return false;
+        }
         return ((MobAttackWindup) mob).bettermobcombat$getAttackCooldown() <= 0;
     }
 

@@ -66,6 +66,8 @@ dependencies {
     implementation("me.shedaniel.cloth:cloth-config-neoforge:${project.cloth_config_version}")
 
     // Mod Compatibility
+    implementation("maven.modrinth:spell-engine:${project.spell_engine_version}-neoforge")
+    implementation("maven.modrinth:spell-power:${project.spell_power_version}-neoforge")
     implementation("maven.modrinth:guard-villagers:${project.guard_villagers_version}")
     implementation("software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}")
     //implementation("maven.modrinth:villager-recruits:${recruits_version}") no 1.21.1

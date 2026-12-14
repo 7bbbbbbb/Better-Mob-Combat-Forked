@@ -31,11 +31,29 @@ public class BMCServerConfig implements ConfigData {
     @Comment("The amount to scale a mob's attack range by when determining when they should launch a Better Combat attack. \nA value of 0.5 means attack swings are triggered when the target is up to 50% of the attack range away from the mob. \nA value of 1 means attack swings are triggered when the target is up to the full attack range away from the mob. \nNOTE: This does not affect the range of the mob's attack during the point of damage application.")
     public float mob_begin_attack_range_multiplier = 1.0F;
     @Comment("Makes mobs stay in place while they attack using the Better Combat system. \nThe lock starts when a mob begins an attack and ends once the attack's damage has been applied. \nKnockback and other external forces still move the mob. Mobs riding another entity are never locked. \nIf disabled, mobs are free to keep moving while they wind up and swing (subject to Better Combat's own \"movement_speed_while_attacking\" setting).")
-    public boolean lock_movement_while_attacking = false;
+    public boolean lock_movement_while_attacking = true;
     @Comment("Only used if \"lock_movement_while_attacking\" is enabled. \nExtends the movement lock through the rest of the swing animation (the recovery after the damage has been applied), rather than ending it as soon as the damage is applied.")
     public boolean lock_movement_during_recovery = false;
     @Comment("Spawns Better Combat's weapon trail particles for mob weapon swings, the same way they are shown for players. \nThe trail is only shown to clients that have \"isShowingWeaponTrails\" enabled in their Better Combat client config. \nThe trail is timed to the hit frame of the swing animation, not to the (optionally delayed) damage application.")
     public boolean mob_weapon_trails = true;
+    @Comment("Spell Engine compatibility: lets mobs cast the spells of the weapon they are holding (e.g. the default spells of a Wizards staff) at their attack target. \nMobs only cast harmful spells at their target, or helpful self spells (heals are only cast while hurt). \nHas no effect if Spell Engine is not installed.")
+    public boolean mob_weapon_spells = true;
+    @Comment("Only used if \"mob_weapon_spells\" is enabled. \nAutomatically blacklists all GeckoLib animated mobs from casting the spells of their weapons, since the spell animations cannot be played on them.")
+    public boolean blacklist_geckolib_mobs_from_spellcasting = true;
+    @Comment("Only used if \"mob_weapon_spells\" is enabled. \nControls which mobs are blacklisted from casting the spells of their weapons. \nHelpful if certain modded mobs can already cast spells on their own, which would make them cast twice.")
+    public String[] mob_spell_cast_blacklist = new String[]{};
+    @Comment("Only used if \"mob_weapon_spells\" is enabled. \nAllows the spell blacklist to instead be used as a whitelist.")
+    public boolean mob_spell_blacklist_as_whitelist = false;
+    @Comment("Only used if \"mob_weapon_spells\" is enabled. \nHow often, in ticks, a mob that is fighting considers casting a spell of its weapon.")
+    @ConfigEntry.BoundedDiscrete(
+            min = 1L,
+            max = 200L
+    )
+    public int mob_spell_check_interval = 20;
+    @Comment("Only used if \"mob_weapon_spells\" is enabled. \nThe chance, from 0.0 to 1.0, that a mob casts a spell each time it considers it (see \"mob_spell_check_interval\") and one is available.")
+    public float mob_spell_cast_chance = 0.5F;
+    @Comment("Only used if \"mob_weapon_spells\" is enabled. \nScales the cooldown that mobs get after casting a spell. 1.0 is the spell's own cooldown, 2.0 doubles it, 0.5 halves it.")
+    public float mob_spell_cooldown_multiplier = 1.0F;
     @Comment("Controls which mobs are blacklisted from using the Better Combat system. \nHelpful if certain mobs aren't able to properly animate Better Combat attacks.")
     public String[] mob_blacklist = new String[]{"minecraft:fox"};
 

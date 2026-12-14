@@ -1,6 +1,8 @@
 package me.Thelnfamous1.bettermobcombat.network;
 
 import me.Thelnfamous1.bettermobcombat.BetterMobCombat;
+import me.Thelnfamous1.bettermobcombat.api.MobSpellAnimation;
+import me.Thelnfamous1.bettermobcombat.api.MobSpellCasting;
 import me.Thelnfamous1.bettermobcombat.client.MobTrailParticles;
 import me.Thelnfamous1.bettermobcombat.config.BMCServerConfig;
 import net.bettercombat.client.BetterCombatClientMod;
@@ -54,6 +56,20 @@ public class BMCClientNetworkHandler {
         Entity entity = Minecraft.getInstance().level.getEntity(mobId);
         if(entity instanceof Mob mob){
             ((PlayerAttackProperties)mob).setComboCount(comboCount);
+        }
+    }
+
+    public static void handleSpellProcess(int mobId, String spellId, float speed, int length) {
+        Entity entity = Minecraft.getInstance().level.getEntity(mobId);
+        if (entity instanceof MobSpellCasting casting) {
+            casting.bettermobcombat$setClientSpellProcess(spellId, speed, length);
+        }
+    }
+
+    public static void handleSpellAnimation(int mobId, int type, String name, float speed) {
+        Entity entity = Minecraft.getInstance().level.getEntity(mobId);
+        if (entity instanceof MobSpellAnimation animation) {
+            animation.bettermobcombat$playSpellAnimation(type, name, speed);
         }
     }
 }

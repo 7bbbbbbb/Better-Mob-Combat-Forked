@@ -19,6 +19,8 @@ public interface MobAttackWindup {
 
     int bettermobcombat$getAttackCooldown();
 
+    void bettermobcombat$setAttackCooldown(int ticks);
+
     float bettermobcombat$getSwingProgress();
 
     default boolean isWeaponSwingInProgress() {

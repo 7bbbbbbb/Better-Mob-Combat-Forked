@@ -35,6 +35,9 @@ dependencies {
     modCompileOnly("lib:mobplayeranimator-fabric:${project.mob_player_anim_version}")
 
     // Mod Compat
+    modImplementation "maven.modrinth:spell-engine:${project.spell_engine_version}-fabric"
+    modImplementation "maven.modrinth:spell-power:${project.spell_power_version}-fabric"
+
     modImplementation "software.bernie.geckolib:geckolib-fabric-${minecraft_version}:${geckolib_version}"
     /*modRuntimeOnly("maven.modrinth:minecraft-comes-alive-reborn:${project.mcar_version}")
     modRuntimeOnly("maven.modrinth:architectury-api:${architectury_version}+fabric")*/

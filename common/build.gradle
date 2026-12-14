@@ -13,6 +13,7 @@ neoForge {
 
 dependencies {
     compileOnly group: 'org.spongepowered', name: 'mixin', version: '0.8.5'
+    compileOnly "org.ow2.asm:asm-tree:9.11.1"
     // fabric and neoforge both bundle mixinextras, so it is safe to use it in common
     implementation group: 'io.github.llamalad7', name: 'mixinextras-common', version: "${mixin_extras_version}"
     annotationProcessor group: 'io.github.llamalad7', name: 'mixinextras-common', version: "${mixin_extras_version}"
@@ -39,7 +40,8 @@ dependencies {
 //    compileOnly("maven.modrinth:entity-model-features:${project.emf_version}-neoforge-1.21")
  //   compileOnly("maven.modrinth:entitytexturefeatures:${project.etf_version}-neoforge-1.21")*/
     compileOnly("maven.modrinth:minecraft-comes-alive-reborn:${project.mcar_version}")//using common causes complaints
-
+    compileOnly("maven.modrinth:spell-engine:${project.spell_engine_version}-neoforge")
+    compileOnly("maven.modrinth:spell-power:${project.spell_power_version}-neoforge")
 }
 
 configurations {

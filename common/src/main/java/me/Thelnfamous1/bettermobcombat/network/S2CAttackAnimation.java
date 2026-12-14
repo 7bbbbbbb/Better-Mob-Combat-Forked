@@ -11,7 +11,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record S2CAttackAnimation(int mobId, AnimatedHand animatedHand, String animationName, float length, float upswing, float weaponRange, int upswingTicks)implements S2CModPacket<RegistryFriendlyByteBuf> {
     public static Type<S2CAttackAnimation> ID = new Type<>(Constants.id("attack_animation"));
 
-    // StreamCodec#composite only supports a limited number of fields, so this packet is encoded manually
     public static final StreamCodec<RegistryFriendlyByteBuf,S2CAttackAnimation> STREAM_CODEC =
             StreamCodec.ofMember(S2CAttackAnimation::write, S2CAttackAnimation::read);
 

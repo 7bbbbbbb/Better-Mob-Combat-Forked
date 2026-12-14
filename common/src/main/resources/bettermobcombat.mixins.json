@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "me.Thelnfamous1.bettermobcombat.mixin",
   "refmap": "bettermobcombat.refmap.json",
+  "plugin": "me.Thelnfamous1.bettermobcombat.compatibility.BMCMixinPlugin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "EnchantmentMixin",
@@ -12,15 +13,22 @@
     "MobAccessor",
     "MobMixin_AttackAnimation",
     "MobMixin_AttackLogic",
+    "MobMixin_SpellAnimation",
     "RangedWeaponItemMixin",
-    "compat.minecraft_comes_alive_reborn.ExtendedMeleeAttackTaskMixin"
+    "compat.minecraft_comes_alive_reborn.ExtendedMeleeAttackTaskMixin",
+    "compat.spellengine.EntityRelationsMixin",
+    "compat.spellengine.LivingEntityMixin_SpellTriggers",
+    "compat.spellengine.MobMixin_SpellCaster",
+    "compat.spellengine.SpellImpactsMixin",
+    "compat.spellengine.SpellParametersMixin"
   ],
   "client": [
     "client.EntityRenderDispatcherMixin",
     "client.IllagerModelMixin",
     "client.ItemInHandLayerMixin_EvokerRenderer",
     "client.ItemInHandLayerMixin_IllusionerRenderer",
-    "client.ItemInHandLayerMixin_VindicatorRenderer"
+    "client.ItemInHandLayerMixin_VindicatorRenderer",
+    "compat.spellengine.client.LivingEntityRendererMixin_SpellSpin"
   ],
   "server": [
   ],
