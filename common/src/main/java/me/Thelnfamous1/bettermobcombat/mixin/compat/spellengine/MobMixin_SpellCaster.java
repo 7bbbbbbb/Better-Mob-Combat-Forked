@@ -46,6 +46,7 @@ public abstract class MobMixin_SpellCaster extends LivingEntity implements Spell
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void pre_tick_spellCaster(CallbackInfo ci) {
+        // Before the AI of the tick, which is when the mob starts its weapon attack: melee skills take the place of weapon attacks
         MobSpellCaster caster = this.bettermobcombat$spellCaster;
         if (caster != null && !this.level().isClientSide && BetterMobCombat.getServerConfig().mob_weapon_spells) {
             caster.tickBeforeAi();
@@ -115,7 +116,6 @@ public abstract class MobMixin_SpellCaster extends LivingEntity implements Spell
             this.bettermobcombat$spellCaster = caster;
         }
         caster.tick();
-        // The head and body turn after the AI, keep the locked direction until the end of the tick as well
         caster.enforceRotationLock();
     }
 
@@ -134,6 +134,8 @@ public abstract class MobMixin_SpellCaster extends LivingEntity implements Spell
             this.bettermobcombat$presentation = null;
         }
     }
+
+    // MobSpellCasting
 
     @Override
     public boolean bettermobcombat$isCastingSpell() {
@@ -162,6 +164,8 @@ public abstract class MobMixin_SpellCaster extends LivingEntity implements Spell
         this.bettermobcombat$clientProcess = new SpellCast.Process((LivingEntity) this, entry, null, speed, length, this.level().getGameTime());
     }
 
+    // MobSpellEvents
+
     @Override
     public void bettermobcombat$onSpellImpact(Holder<Spell> spell, Spell.Impact impact, Entity target) {
         MobSpellCaster caster = this.bettermobcombat$casterForEvents();
@@ -177,6 +181,8 @@ public abstract class MobMixin_SpellCaster extends LivingEntity implements Spell
             caster.onDamageTaken(source, amount);
         }
     }
+
+    // SpellCaster.Entity
 
     @Override
     public SpellCast.Process getSpellCastProcess() {

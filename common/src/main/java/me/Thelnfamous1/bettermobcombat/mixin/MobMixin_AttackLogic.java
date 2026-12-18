@@ -108,7 +108,9 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
             if (this.bettermobcombat$attackCooldown > 0) {
                 --this.bettermobcombat$attackCooldown;
             }
-            ++this.bettermobcombat$lastAttacked;
+            if (!this.bettermobcombat$isSpellCasting()) {
+                ++this.bettermobcombat$lastAttacked;
+            }
             this.bettermobcombat$cancelSwingIfNeeded();
             this.bettermobcombat$attackFromUpswingIfNeeded();
             this.bettermobcombat$resetComboIfNeeded();
@@ -132,16 +134,10 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
         PacketHandler.sendToTracking(S2CAttackAnimation.stop(this.getId(),downWind),this);
         this.bettermobcombat$upswingStack = ItemStack.EMPTY;
         this.bettermobcombat$setAttackCooldown(0);
-        // Cancelling the animation has to cancel the damage too: Better Combat's player version drops its ongoing swing here,
-        // which is what stops the attack from landing. Without this the swing would still hit after the animation was stopped.
         this.bettermobcombat$upswingTicks = 0;
         this.bettermobcombat$lastSwingDuration = 0.0F;
     }
 
-    /**
-     * A mob that is dying must not finish an attack: the animation is gone from the client, so a late hit would be damage
-     * without any visible swing.
-     */
     @Unique
     private void bettermobcombat$abortAttackIfDying() {
         if (this.isDeadOrDying() && this.bettermobcombat$upswingTicks > 0) {
@@ -301,11 +297,6 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
         }
     }
 
-    /**
-     * Turns the mob's body toward its target while it is committed to an attack, so the swing animation and the hit
-     * detection agree with where the target actually is. Runs after the move and look controls, which would otherwise
-     * leave a mob that is standing still facing wherever it last walked.
-     */
     @Unique
     private void bettermobcombat$faceTargetWhileAttacking() {
         if (this.isPassenger() || this.isDeadOrDying() || !this.bettermobcombat$isAttackCommitted()) {
@@ -327,18 +318,11 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
         this.yBodyRot = yaw;
     }
 
-    /**
-     * Whether the mob is casting a spell of its weapon (Spell Engine compatibility). A casting mob always stands still.
-     */
     @Unique
     private boolean bettermobcombat$isSpellCasting() {
         return ((Object) this) instanceof MobSpellCasting casting && casting.bettermobcombat$isCastingSpell();
     }
 
-    /**
-     * Whether the mob is casting a spell that needs it to stand still. Spells that are cast on the move (a whirlwind)
-     * let the mob move freely.
-     */
     @Unique
     private boolean bettermobcombat$spellHoldsMovement() {
         return ((Object) this) instanceof MobSpellCasting casting && casting.bettermobcombat$isHoldingForSpell();
@@ -557,8 +541,8 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
                 this.bettermobcombat$upswingStack = this.getMainHandItem();
                 float attackCooldownTicksFloat = MobAttackHelper.getAttackCooldownTicksCapped(((Mob) (Object) this));
                 int attackCooldownTicks = Math.round(attackCooldownTicksFloat);
-                this.bettermobcombat$comboReset = Math.round(attackCooldownTicksFloat * BetterCombatMod.config.combo_reset_rate);
-                // Ticks until the swing animation reaches its hit frame
+                this.bettermobcombat$comboReset = Math.round(attackCooldownTicksFloat * BetterCombatMod.config.combo_reset_rate)
+                        + Math.max(BetterMobCombat.getServerConfig().mob_additional_attack_cooldown, 0);
                 int hitFrameTicks = Math.max(Math.round(attackCooldownTicksFloat * upswingRate), 1);
                 // Delay actual damage
                 this.bettermobcombat$upswingTicks = hitFrameTicks + BetterMobCombat.getServerConfig().mob_attack_damage_delay;
@@ -605,7 +589,6 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
         if (this.getAttribute(Attributes.ATTACK_SPEED) != null) {
             attackSpeed = this.getAttributeValue(Attributes.ATTACK_SPEED);
         } else{
-            // Mimicking logic used in LivingEntityMixin#getAttributeValue_Inject
             ItemStack activeWeapon = !this.level().isClientSide && this.getComboCount() > 0 && MobAttackHelper.shouldAttackWithOffHand(this, this.getComboCount()) ?
                     this.getOffhandItem():
                     this.getMainHandItem();
@@ -630,6 +613,8 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
     public void bettercombat$resetAttackStrengthTicker() {
         this.attackStrengthTicker = 0;
     }
+
+    // MobAttackWindup
 
     @Override
     public int bettermobcombat$getAttackCooldown(){
@@ -672,6 +657,8 @@ public abstract class MobMixin_AttackLogic extends LivingEntity implements Entit
     public boolean bettermobcombat$isAttackCommitted() {
         return this.bettermobcombat$upswingTicks > 0;
     }
+
+    // PlayerAttackProperties
 
     @Override
     public int getComboCount() {

@@ -4,6 +4,7 @@ import me.Thelnfamous1.bettermobcombat.BetterMobCombat;
 import me.Thelnfamous1.bettermobcombat.Constants;
 import me.Thelnfamous1.bettermobcombat.api.MobAttackWindup;
 import me.Thelnfamous1.bettermobcombat.api.MobSpellAnimation;
+import me.Thelnfamous1.bettermobcombat.logic.MobCombatHelper;
 import me.Thelnfamous1.bettermobcombat.logic.MobTargetHelper;
 import me.Thelnfamous1.bettermobcombat.network.PacketHandler;
 import me.Thelnfamous1.bettermobcombat.network.S2CSpellAnimation;
@@ -15,6 +16,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -56,6 +58,7 @@ public class MobSpellCaster {
     private boolean disabled = false;
     private boolean meleeWasBusy = false;
 
+    // cast in progress
     @Nullable
     private Holder<Spell> castSpell;
     @Nullable
@@ -70,6 +73,15 @@ public class MobSpellCaster {
     private boolean charged;
     private boolean mobile;
     private int channelTickIndex;
+
+    // hand items are swapped while a spell of the offhand weapon is cast
+    private boolean handsSwapped = false;
+    private int handsSwapGrace = 0;
+    private static final int HANDS_SWAP_GRACE_TICKS = 10;
+    private static final int HANDS_SWAP_SETTLE_TICKS = 2;
+    @Nullable
+    private Plan pendingPlan;
+    private int pendingTicks;
 
     private boolean rotationLocked = false;
     private int rotationLockGrace = 0;
@@ -111,7 +123,7 @@ public class MobSpellCaster {
     }
 
     public boolean isBusy() {
-        return this.castSpell != null || this.meleeSkills.isBusy();
+        return this.castSpell != null || this.pendingPlan != null || this.meleeSkills.isBusy();
     }
 
     public boolean isHolding() {
@@ -136,8 +148,11 @@ public class MobSpellCaster {
             }
             this.meleeWasBusy = meleeBusy;
             this.tickRotationLock();
+            this.tickHandsSwap();
             if (this.isCasting()) {
                 this.tickCast();
+            } else if (this.pendingPlan != null) {
+                this.tickPending();
             } else {
                 this.tickConsider();
             }
@@ -150,6 +165,62 @@ public class MobSpellCaster {
         }
     }
 
+    // hand swap
+    private boolean needsHandsSwap(Holder<Spell> entry) {
+        if (this.spellsOf(MobCombatHelper.getDirectMainhand(this.mob), false).contains(entry)) {
+            return false;
+        }
+        return this.spellsOf(MobCombatHelper.getDirectOffhand(this.mob), true).contains(entry);
+    }
+
+    private void startCast(Plan plan) {
+        if (this.needsHandsSwap(plan.entry())) {
+            this.swapHands();
+            this.handsSwapped = true;
+            this.handsSwapGrace = HANDS_SWAP_GRACE_TICKS;
+            this.pendingPlan = plan;
+            this.pendingTicks = HANDS_SWAP_SETTLE_TICKS;
+        } else {
+            this.beginCast(plan);
+        }
+    }
+
+    private void tickPending() {
+        Plan plan = this.pendingPlan;
+        LivingEntity target = plan.castTarget();
+        if (!this.mob.isAlive() || !this.canAct() || (target != null && !target.isAlive())) {
+            // The items are swapped back by tickHandsSwap
+            this.pendingPlan = null;
+            return;
+        }
+        if (--this.pendingTicks <= 0) {
+            this.pendingPlan = null;
+            this.beginCast(plan);
+        }
+    }
+
+    private void tickHandsSwap() {
+        if (!this.handsSwapped) {
+            return;
+        }
+        if (!this.mob.isAlive()) {
+            this.handsSwapped = false;
+        } else if (this.isBusy()) {
+            this.handsSwapGrace = HANDS_SWAP_GRACE_TICKS;
+        } else if (--this.handsSwapGrace <= 0) {
+            this.swapHands();
+            this.handsSwapped = false;
+        }
+    }
+
+    private void swapHands() {
+        ItemStack main = MobCombatHelper.getDirectMainhand(this.mob);
+        ItemStack off = MobCombatHelper.getDirectOffhand(this.mob);
+        this.mob.setItemSlot(EquipmentSlot.MAINHAND, off);
+        this.mob.setItemSlot(EquipmentSlot.OFFHAND, main);
+    }
+
+    // direction lock
     private void tickRotationLock() {
         if (!this.rotationLocked) {
             return;
@@ -171,6 +242,7 @@ public class MobSpellCaster {
         this.mob.setXRot(this.lockedPitch);
     }
 
+    // cast task
     public void tickBeforeAi() {
         if (this.disabled || this.isBusy()) {
             return;
@@ -200,7 +272,7 @@ public class MobSpellCaster {
                 this.planOffense(skills, entry, spell, target, range);
             }
             if (!skills.isEmpty()) {
-                this.beginCast(skills.get(this.mob.getRandom().nextInt(skills.size())));
+                this.startCast(skills.get(this.mob.getRandom().nextInt(skills.size())));
             }
         } catch (Throwable t) {
             this.disabled = true;
@@ -224,7 +296,7 @@ public class MobSpellCaster {
         this.chooseSpellsRandomly();
         Plan plan = this.plan();
         if (plan != null) {
-            this.beginCast(plan);
+            this.startCast(plan);
         }
     }
 
@@ -233,6 +305,10 @@ public class MobSpellCaster {
             return false;
         }
         if (BetterMobCombat.getServerConfigHelper().isBlacklistedForSpells(this.mob)) {
+            return false;
+        }
+        // Not while the items of the hands are still swapped from the last cast: they are swapped back first
+        if (this.handsSwapped) {
             return false;
         }
         // Do not cast in the middle of a weapon attack or of a melee skill
@@ -271,6 +347,7 @@ public class MobSpellCaster {
             return;
         }
         ResourceLocation spellId = keyOptional.get().location();
+        // same thing that happens to the item when a player picks the spell
         SpellContainerHelper.addSpell(this.mob.level(), spellId, stack);
         var changes = choice.applyOnChoiceFor(spellId);
         if (!changes.isEmpty()) {
@@ -439,6 +516,7 @@ public class MobSpellCaster {
         switch (spell.target.type) {
             case AIM, BEAM -> eligible = inRange && canSee;
             case AREA -> {
+                // A mob casting on the move can start further away, it closes in while casting
                 double reach = isMobile(spell, true) ? range * 3.0 : range;
                 eligible = distanceSqr <= reach * reach;
             }
@@ -493,6 +571,7 @@ public class MobSpellCaster {
         }
     }
 
+    // casting
     private void beginCast(Plan plan) {
         Holder<Spell> entry = plan.entry();
         Spell spell = entry.value();
@@ -545,6 +624,7 @@ public class MobSpellCaster {
             return;
         }
         if (!this.mobile) {
+            // A casting mob holds still and keeps facing its target
             this.mob.getNavigation().stop();
             if (target != null) {
                 this.faceTarget(target);
@@ -661,6 +741,7 @@ public class MobSpellCaster {
             ReleaseFx.send(this.mob.level(), this.mob, entry, 1.0F);
         }
         if (channelTick) {
+            // Every tick of a channeled melee skill is one attack of it, one after the other
             attacks = List.of(attacks.get(this.channelTickIndex++ % attacks.size()));
         }
         this.meleeSkills.start(entry, attacks, this.castTarget != null ? this.castTarget : this.mob.getTarget());
@@ -695,6 +776,7 @@ public class MobSpellCaster {
         return this.cooldowns.isCoolingDown(entry);
     }
 
+    // passives
     private boolean triggersEnabled() {
         return !this.disabled && this.mob.isAlive()
                 && BetterMobCombat.getServerConfig().mob_weapon_spells
@@ -730,6 +812,7 @@ public class MobSpellCaster {
     }
 
     void fireTriggeredSpell(Holder<Spell> entry, Spell.Trigger trigger, MobSpellTriggers.Event event) {
+        // The cooldown comes first so that what the spell does cannot trigger it again
         this.applyCooldown(entry, false);
         var targetResult = MobSpellTriggers.triggerTargets(this.mob, entry, trigger, event);
         Runnable cast = () -> {

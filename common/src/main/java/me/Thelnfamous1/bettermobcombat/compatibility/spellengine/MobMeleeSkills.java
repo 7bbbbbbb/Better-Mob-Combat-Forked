@@ -31,14 +31,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Melee skills of weapons (smash, thrust, swipe, flurry...), the spells with a MELEE delivery.
- * <p>
- * Spell Engine runs these on the client of the player: the client finds the targets and the server lands the hits with the
- * player's own attack. A mob has no such client, so the same attacks are run here on the server instead, timed from the
- * attack data like Spell Engine does, with the targets found by Better Mob Combat's own hitbox logic and the hits landed with the
- * mob's own attack. Targets are filtered by Better Mob Combat's target relations (see EntityRelationsMixin).
- */
 public class MobMeleeSkills {
     private static final ResourceLocation DAMAGE_MODIFIER_ID = Constants.id("spell_melee_damage");
 
@@ -47,7 +39,6 @@ public class MobMeleeSkills {
 
     private final Mob mob;
     private final List<Scheduled> scheduled = new ArrayList<>();
-    /** The melee skill that is hitting right now, so that what its hits trigger knows about it */
     @Nullable
     private Holder<Spell> activeSkill;
 
@@ -91,9 +82,6 @@ public class MobMeleeSkills {
         this.scheduled.add(new Scheduled(new int[]{Math.max(ticks, 1)}, action));
     }
 
-    /**
-     * Schedules the given attacks of a melee skill one after the other, the way the player's attacks of the skill play out.
-     */
     public void start(Holder<Spell> entry, List<Spell.Delivery.Melee.Attack> attacks, @Nullable LivingEntity intended) {
         float cooldownTicks = MobAttackHelper.getAttackCooldownTicksCapped(this.mob);
         int offset = 0;
@@ -111,9 +99,6 @@ public class MobMeleeSkills {
         }
     }
 
-    /**
-     * The attack starts: animation, swing sound and the lunge some skills have
-     */
     private void begin(Spell.Delivery.Melee.Attack attack, float speed) {
         if (!this.mob.isAlive()) {
             return;
@@ -125,7 +110,6 @@ public class MobMeleeSkills {
             SoundHelper.playSound(this.mob.level(), this.mob, attack.swing_sound);
         }
         if (attack.forward_momentum != 0.0F && (this.mob.onGround() || attack.allow_momentum_airborne)) {
-            // Spell Engine's momentum is made for players, this approximates the same lunge for a mob
             Vec3 look = Vec3.directionFromRotation(0.0F, this.mob.getYRot());
             double push = attack.forward_momentum * 0.75;
             this.mob.setDeltaMovement(this.mob.getDeltaMovement().add(look.x * push, 0.0, look.z * push));

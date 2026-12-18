@@ -41,7 +41,7 @@ public class PacketHandler {
     }
 
     public static void sendToClient(S2CModPacket<?> packet, ServerPlayer player) {
-            Services.PLATFORM.sendToClient(packet, player);
+        Services.PLATFORM.sendToClient(packet, player);
     }
 
     public static void sendToTracking(S2CModPacket<?> packet, Entity entity) {
