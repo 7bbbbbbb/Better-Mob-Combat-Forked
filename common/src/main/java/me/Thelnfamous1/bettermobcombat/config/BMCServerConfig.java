@@ -54,6 +54,13 @@ public class BMCServerConfig implements ConfigData {
     public float mob_spell_cast_chance = 0.5F;
     @Comment("Only used if \"mob_weapon_spells\" is enabled. \nScales the cooldown that mobs get after casting a spell. 1.0 is the spell's own cooldown, 2.0 doubles it, 0.5 halves it.")
     public float mob_spell_cooldown_multiplier = 1.0F;
+    @Comment("Only used if \"mob_weapon_spells\" is enabled. \nThe amount of ticks a mob waits before an \"Instant Cast\" spell of its weapon goes off (20 ticks = 1 second). \nMeanwhile it plays a casting animation, so that players have time to react.")
+    @ConfigEntry.BoundedDiscrete(
+            max = 100L
+    )
+    public int mob_instant_cast_delay = 15;
+    @Comment("Only used if \"mob_weapon_spells\" is enabled. \nPlays a cue sound when a mob prepares an instant spell (see \"mob_instant_cast_delay\"), or starts casting a spell that has no casting sound of its own.")
+    public boolean mob_spell_cue_sound = true;
     @Comment("Controls which mobs are blacklisted from using the Better Combat system. \nHelpful if certain mobs aren't able to properly animate Better Combat attacks.")
     public String[] mob_blacklist = new String[]{"minecraft:fox"};
 

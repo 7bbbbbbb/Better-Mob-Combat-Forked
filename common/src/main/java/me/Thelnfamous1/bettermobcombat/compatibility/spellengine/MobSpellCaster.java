@@ -4,6 +4,7 @@ import me.Thelnfamous1.bettermobcombat.BetterMobCombat;
 import me.Thelnfamous1.bettermobcombat.Constants;
 import me.Thelnfamous1.bettermobcombat.api.MobAttackWindup;
 import me.Thelnfamous1.bettermobcombat.api.MobSpellAnimation;
+import me.Thelnfamous1.bettermobcombat.logic.MobAttackHelper;
 import me.Thelnfamous1.bettermobcombat.logic.MobCombatHelper;
 import me.Thelnfamous1.bettermobcombat.logic.MobTargetHelper;
 import me.Thelnfamous1.bettermobcombat.network.PacketHandler;
@@ -12,6 +13,7 @@ import me.Thelnfamous1.bettermobcombat.network.S2CSpellProcess;
 import net.bettercombat.logic.PlayerAttackProperties;
 import net.bettercombat.logic.TargetHelper;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -27,6 +29,7 @@ import net.spell_engine.api.spell.Spell;
 import net.spell_engine.api.spell.SpellDataComponents;
 import net.spell_engine.api.spell.container.SpellChoice;
 import net.spell_engine.api.spell.container.SpellContainerHelper;
+import net.spell_engine.api.spell.fx.Sound;
 import net.spell_engine.api.spell.registry.SpellRegistry;
 import net.spell_engine.fx.ReleaseFx;
 import net.spell_engine.internals.SpellExecution;
@@ -73,6 +76,8 @@ public class MobSpellCaster {
     private boolean charged;
     private boolean mobile;
     private int channelTickIndex;
+    // an instant cast spell that is waiting to go off
+    private boolean windingUp;
 
     // hand items are swapped while a spell of the offhand weapon is cast
     private boolean handsSwapped = false;
@@ -92,6 +97,8 @@ public class MobSpellCaster {
     private static final float STRAIGHT_LUNGE_MOMENTUM = 1.0F;
     private static final int ROTATION_LOCK_GRACE_TICKS = 10;
     private static final double MELEE_SKILL_REACH = 1.5;
+    private static final ResourceLocation CUE_SOUND = ResourceLocation.fromNamespaceAndPath("spell_engine", "signal_instant_cast");
+    private static final float CUE_SOUND_VOLUME = 0.4F;
 
     private record Plan(Holder<Spell> entry, @Nullable LivingEntity castTarget, @Nullable LivingEntity beneficiary) {
     }
@@ -595,8 +602,13 @@ public class MobSpellCaster {
             this.faceTarget(this.castTarget);
         }
         if (SpellParameters.isInstant(spell)) {
-            this.release(entry);
-            this.finishCast();
+            int delay = BetterMobCombat.getServerConfig().mob_instant_cast_delay;
+            if (delay > 0) {
+                this.beginWindup(entry, delay);
+            } else {
+                this.release(entry);
+                this.finishCast();
+            }
             return;
         }
         var details = SpellParameters.getCastTimeDetails(this.mob, spell);
@@ -614,6 +626,58 @@ public class MobSpellCaster {
         if (spell.active.cast.start_sound != null) {
             SoundHelper.playSound(this.mob.level(), this.mob, spell.active.cast.start_sound);
         }
+        // Spells that are silent while being cast get the cue, so that players can hear them coming
+        if (!hasSound(spell.active.cast.start_sound) && !hasSound(spell.active.cast.sound)) {
+            this.playCueSound();
+        }
+    }
+
+    private void beginWindup(Holder<Spell> entry, int delay) {
+        Spell spell = entry.value();
+        this.windingUp = true;
+        this.channeled = false;
+        this.castTicks = 0;
+        this.castDuration = delay;
+
+        // Tells the clients that the mob is casting, so that its weapon poses do not override the wind-up animation
+        entry.unwrapKey().ifPresent(key -> PacketHandler.sendToTracking(
+                new S2CSpellProcess(this.mob.getId(), key.location().toString(), 1.0F, delay), this.mob));
+        var animation = spell.active.cast.animation;
+        if (animation != null) {
+            sendAnimation(this.mob, MobSpellAnimation.CASTING, AnimationHelper.getAnimationId(this.mob, animation), animation.speed);
+        } else {
+            sendAnimation(this.mob, MobSpellAnimation.CASTING, this.windupAnimation(spell), 1.0F);
+        }
+        this.playCueSound();
+    }
+
+    private static boolean hasSound(@Nullable Sound sound) {
+        return sound != null && sound.id() != null && !sound.id().isBlank();
+    }
+
+    private void playCueSound() {
+        if (!BetterMobCombat.getServerConfig().mob_spell_cue_sound) {
+            return;
+        }
+        BuiltInRegistries.SOUND_EVENT.getOptional(CUE_SOUND).ifPresent(sound ->
+                this.mob.level().playSound(null, this.mob.getX(), this.mob.getY(), this.mob.getZ(), sound,
+                        this.mob.getSoundSource(), CUE_SOUND_VOLUME, 1.0F));
+    }
+
+    // Instant cast spells have no casting animation of their own, so one of Spell Engine's looping ones is borrowed
+    private String windupAnimation(Spell spell) {
+        boolean twoHanded = MobAttackHelper.isTwoHandedWielding(this.mob);
+        String name;
+        if (isMelee(spell)) {
+            name = twoHanded ? "two_handed_slash_vertical_windup" : "weapon_thrust_charge";
+        } else if (heals(spell)) {
+            name = "one_handed_healing_charge";
+        } else if (spell.target.type == Spell.Target.Type.AREA) {
+            name = "one_handed_area_charge";
+        } else {
+            name = twoHanded ? "two_handed_channeling" : "one_handed_projectile_charge";
+        }
+        return "spell_engine:" + name;
     }
 
     private void tickCast() {
@@ -631,6 +695,13 @@ public class MobSpellCaster {
             }
         }
         var entry = this.castSpell;
+        if (this.windingUp) {
+            if (++this.castTicks >= this.castDuration) {
+                this.release(entry);
+                this.finishCast();
+            }
+            return;
+        }
         if (this.channeled && this.process != null) {
             long time = this.mob.level().getGameTime();
             if (this.process.isDue(time)) {
@@ -856,7 +927,8 @@ public class MobSpellCaster {
     }
 
     private void clearCast() {
-        boolean hadProcess = this.process != null;
+        boolean hadProcess = this.process != null || this.windingUp;
+        this.windingUp = false;
         this.castSpell = null;
         this.process = null;
         this.castTarget = null;
