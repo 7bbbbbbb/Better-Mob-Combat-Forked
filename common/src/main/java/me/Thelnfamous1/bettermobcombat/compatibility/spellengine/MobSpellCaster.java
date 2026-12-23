@@ -682,7 +682,11 @@ public class MobSpellCaster {
 
     private void tickCast() {
         LivingEntity target = this.castTarget;
-        if (!this.mob.isAlive() || !this.canAct() || this.mob.isUsingItem() || this.castSpell == null
+        // Using an item (shield, bow, crossbow, food...) does not interrupt a cast, the mob puts it down instead
+        if (this.mob.isUsingItem()) {
+            this.mob.stopUsingItem();
+        }
+        if (!this.mob.isAlive() || !this.canAct() || this.castSpell == null
                 || (target != null && !target.isAlive())) {
             this.cancelCast();
             return;
